@@ -1,0 +1,14 @@
+{
+  "twitter": {
+    "api_key": "YOUR_API_KEY",
+    "api_secret": "YOUR_API_SECRET", 
+    "access_token": "YOUR_ACCESS_TOKEN",
+    "access_token_secret": "YOUR_ACCESS_TOKEN_SECRET",
+    "bearer_token": "YOUR_BEARER_TOKEN"
+  },
+  "obsidian_vault_path": "/path/to/your/obsidian/vault",
+  "bookmarks_folder": "Bookmarks/X",
+  "sync_schedule": "09:00",
+  "max_bookmarks_per_sync": 100,
+  "date_format": "%Y-%m-%d %H:%M:%S"
+}
