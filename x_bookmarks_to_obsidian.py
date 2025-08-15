@@ -211,19 +211,46 @@ class XBookmarkSyncer:
         token_response = response.json()
         logger.info("액세스 토큰 획득 성공!")
         
+        # 토큰 정보를 파일에 저장
+        token_data = {
+            'access_token': token_response['access_token'],
+            'refresh_token': token_response.get('refresh_token'),
+            'token_type': token_response.get('token_type', 'bearer'),
+            'expires_in': token_response.get('expires_in'),
+            'scope': token_response.get('scope'),
+            'created_at': time.time()
+        }
+        
+        with open('access_token.json', 'w', encoding='utf-8') as f:
+            json.dump(token_data, f, indent=2)
+        
         return token_response['access_token']
             
     def _setup_twitter_api(self) -> tweepy.Client:
         """Twitter API 설정"""
         try:
-            # OAuth 2.0 방식으로 클라이언트 생성
+            # OAuth 2.0 User Context를 위한 직접적인 방법
+            # Tweepy Client에서 OAuth 2.0 Bearer Token을 사용
+            import tweepy.auth
+            
+            # OAuth 2.0 Bearer Token Auth 생성
+            auth = tweepy.OAuth2BearerHandler(self.access_token)
+            
+            # 클라이언트 생성
             client = tweepy.Client(
                 bearer_token=self.access_token,
                 wait_on_rate_limit=True
             )
+            
+            logger.info("Twitter API 클라이언트가 생성되었습니다.")
             return client
+            
         except Exception as e:
             logger.error(f"Twitter API 설정 중 오류 발생: {e}")
+            # 토큰이 문제일 수 있으므로 재인증 유도
+            if os.path.exists("access_token.json"):
+                os.remove("access_token.json")
+                logger.info("토큰 파일이 삭제되었습니다. 재실행하면 새로운 인증이 진행됩니다.")
             raise
     
     def get_tweet_thread(self, tweet_id: str, author_id: str) -> List[Dict]:
@@ -356,6 +383,8 @@ class XBookmarkSyncer:
     def get_bookmarks(self) -> List[Dict]:
         """X 북마크 가져오기 (스레드와 미디어 포함)"""
         try:
+            logger.info("북마크 API 호출을 시도합니다...")
+            
             # API v2를 사용해서 북마크 가져오기
             bookmarks = self.api.get_bookmarks(
                 expansions=['author_id', 'attachments.media_keys'],
@@ -419,8 +448,28 @@ class XBookmarkSyncer:
             logger.info(f"{len(bookmark_list)}개의 북마크를 가져왔습니다.")
             return bookmark_list
             
+        except tweepy.Unauthorized as e:
+            logger.error(f"인증 오류 (401 Unauthorized): {e}")
+            logger.error("토큰이 만료되었거나 권한이 없습니다. 재인증이 필요합니다.")
+            # 토큰 파일 삭제하여 재인증 유도
+            if os.path.exists("access_token.json"):
+                os.remove("access_token.json")
+                logger.info("토큰 파일이 삭제되었습니다. 다시 실행하면 재인증이 진행됩니다.")
+            return []
+        except tweepy.Forbidden as e:
+            logger.error(f"권한 없음 (403 Forbidden): {e}")
+            logger.error("북마크에 접근할 권한이 없습니다. 앱 권한을 확인해주세요.")
+            return []
+        except tweepy.NotFound as e:
+            logger.error(f"리소스를 찾을 수 없음 (404): {e}")
+            return []
+        except tweepy.TooManyRequests as e:
+            logger.error(f"Rate limit 초과 (429): {e}")
+            logger.error("잠시 후에 다시 시도해주세요.")
+            return []
         except Exception as e:
             logger.error(f"북마크를 가져오는 중 오류 발생: {e}")
+            logger.error(f"오류 타입: {type(e).__name__}")
             return []
             
     def bookmark_to_markdown(self, bookmark: Dict) -> str:
